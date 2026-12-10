@@ -183,7 +183,75 @@ email: string;
   gstNumber: string; mealPlans: { code: string; label: string; adultPrice: number; childPrice: number; description: string }[];
   social: { instagram: string; facebook: string; youtube: string };
   bookingsOpen: boolean; announcement: string;
+  billing: IBillingSettings;
 }
+
+/** Everything the invoice / voucher printer needs. Editable in Admin → Settings → Billing. */
+export interface IBillingSettings {
+  legalName: string;
+  panNumber: string;
+  stateName: string;
+  stateCode: string;
+  logoUrl: string;
+  signatureUrl: string;
+  signatoryName: string;
+  invoicePrefix: string;
+  proformaPrefix: string;
+  creditNotePrefix: string;
+  voucherPrefix: string;
+  bankName: string;
+  bankAccountName: string;
+  bankAccountNumber: string;
+  bankIfsc: string;
+  bankBranch: string;
+  upiId: string;
+  defaultTaxRate: number;
+  defaultTaxMode: "inclusive" | "exclusive";
+  serviceChargeRate: number;
+  serviceChargeTaxRate: number;
+  roundOff: boolean;
+  showHsn: boolean;
+  showBankDetails: boolean;
+  declaration: string;
+  invoiceNotes: string;
+  invoiceTerms: string[];
+  voucherTerms: string[];
+  voucherInclusions: string[];
+  voucherExclusions: string[];
+}
+
+const billingSettingsSchema = new Schema<IBillingSettings>({
+  legalName: { type: String, default: "" },
+  panNumber: { type: String, default: "" },
+  stateName: { type: String, default: "Uttarakhand" },
+  stateCode: { type: String, default: "05" },
+  logoUrl: { type: String, default: "" },
+  signatureUrl: { type: String, default: "" },
+  signatoryName: { type: String, default: "" },
+  invoicePrefix: { type: String, default: "INV" },
+  proformaPrefix: { type: String, default: "PI" },
+  creditNotePrefix: { type: String, default: "CN" },
+  voucherPrefix: { type: String, default: "BV" },
+  bankName: { type: String, default: "" },
+  bankAccountName: { type: String, default: "" },
+  bankAccountNumber: { type: String, default: "" },
+  bankIfsc: { type: String, default: "" },
+  bankBranch: { type: String, default: "" },
+  upiId: { type: String, default: "" },
+  defaultTaxRate: { type: Number, default: 5 },
+  defaultTaxMode: { type: String, enum: ["inclusive", "exclusive"], default: "inclusive" },
+  serviceChargeRate: { type: Number, default: 0 },
+  serviceChargeTaxRate: { type: Number, default: 5 },
+  roundOff: { type: Boolean, default: true },
+  showHsn: { type: Boolean, default: true },
+  showBankDetails: { type: Boolean, default: true },
+  declaration: { type: String, default: "We declare that this invoice shows the actual price of the goods and services described and that all particulars are true and correct." },
+  invoiceNotes: { type: String, default: "" },
+  invoiceTerms: { type: [String], default: [] },
+  voucherTerms: { type: [String], default: [] },
+  voucherInclusions: { type: [String], default: [] },
+  voucherExclusions: { type: [String], default: [] },
+}, { _id: false });
 const settingsSchema = new Schema<ISettings>({
   key: { type: String, default: "main", unique: true },
   resortName: String,
@@ -201,6 +269,7 @@ email: String,
   social: { instagram: { type: String, default: "" }, facebook: { type: String, default: "" }, youtube: { type: String, default: "" } },
   bookingsOpen: { type: Boolean, default: true },
   announcement: { type: String, default: "" },
+  billing: { type: billingSettingsSchema, default: () => ({}) },
 }, { timestamps: true });
 export const Settings = mongoose.model<ISettings>("Settings", settingsSchema);
 

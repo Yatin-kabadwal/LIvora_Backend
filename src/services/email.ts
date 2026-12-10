@@ -3,6 +3,7 @@ import { env, primaryGuestUrl, primaryAdminUrl } from "../config/env";
 import { getSettings } from "./settings";
 import { IBooking } from "../models/Booking";
 import { IMessageThread } from "../models/Message";
+import { IInvoice, IVoucher } from "../models/Billing";
 
 const resend = env.RESEND_API_KEY ? new Resend(env.RESEND_API_KEY) : null;
 
@@ -27,13 +28,19 @@ function shell(title: string, body: string, resortName: string) {
 const btn = (href: string, label: string) =>
   `<p style="margin:24px 0 0"><a href="${href}" style="display:inline-block;background:#d9b76a;color:#10231a;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:999px;">${esc(label)}</a></p>`;
 
-export async function sendMail(to: string | string[], subject: string, html: string, replyTo?: string) {
+export interface MailAttachment { filename: string; content: Buffer }
+
+export async function sendMail(to: string | string[], subject: string, html: string, replyTo?: string, attachments?: MailAttachment[]) {
   if (!resend) {
     console.log(`[email:disabled] to=${Array.isArray(to) ? to.join(",") : to} subject="${subject}"`);
     return false;
   }
   try {
-    const { error } = await resend.emails.send({ from: env.EMAIL_FROM, to, subject, html, ...(replyTo ? { replyTo } : {}) });
+    const { error } = await resend.emails.send({
+      from: env.EMAIL_FROM, to, subject, html,
+      ...(replyTo ? { replyTo } : {}),
+      ...(attachments?.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content })) } : {}),
+    });
     if (error) {
       console.error("[email] Resend error:", error.message || error);
       return false;
@@ -120,4 +127,43 @@ export async function emailWelcome(to: string, name: string) {
   const s = await getSettings();
   const body = `<p>Welcome, ${esc(name)}.</p><p>Your guest account is ready. Book faster, track your stays and message our team anytime.</p>${btn(primaryGuestUrl + "/rooms", "Explore rooms")}`;
   return sendMail(to, `Welcome to ${s.resortName}`, shell("Welcome", body, s.resortName));
+}
+
+/* ------------------------------ Billing ------------------------------ */
+
+export async function emailInvoice(inv: IInvoice, to: string, pdf: Buffer, filename: string) {
+  const s = await getSettings();
+  const isNote = inv.type === "credit_note";
+  const label = isNote ? "Credit note" : inv.type === "proforma" ? "Proforma invoice" : "Tax invoice";
+  const body = `
+    <p>Dear ${esc(inv.party?.name || "Guest")},</p>
+    <p>Please find your ${esc(label.toLowerCase())} attached as a PDF.</p>
+    <table style="width:100%;border-collapse:collapse;margin:18px 0;color:#f4efe2;font-size:14px;">
+      <tr><td style="padding:8px 0;color:#7d9084;">${esc(label)} no.</td><td style="text-align:right;font-weight:600;">${esc(inv.invoiceNo || "Draft")}</td></tr>
+      <tr><td style="padding:8px 0;color:#7d9084;">Date</td><td style="text-align:right;">${fmt(new Date(inv.date))}</td></tr>
+      ${inv.bookingRef ? `<tr><td style="padding:8px 0;color:#7d9084;">Booking</td><td style="text-align:right;">${esc(inv.bookingRef)}</td></tr>` : ""}
+      <tr><td style="padding:8px 0;color:#7d9084;">Total</td><td style="text-align:right;font-weight:600;">${inr(inv.grandTotal)}</td></tr>
+      ${inv.balanceDue > 0.5 ? `<tr><td style="padding:8px 0;color:#7d9084;">Balance due</td><td style="text-align:right;font-weight:600;">${inr(inv.balanceDue)}</td></tr>` : ""}
+    </table>
+    ${inv.party?.gstin ? `<p style="font-size:13px;color:#9fb0a5;">Billed to GSTIN ${esc(inv.party.gstin)}.</p>` : ""}
+    <p>Any question about this bill, just reply to this email or call <b>${esc(s.phone)}</b>.</p>`;
+  return sendMail(to, `${label} ${inv.invoiceNo || ""} · ${s.resortName}`.trim(), shell(label, body, s.resortName), s.email, [{ filename, content: pdf }]);
+}
+
+export async function emailVoucher(v: IVoucher, to: string, pdf: Buffer, filename: string) {
+  const s = await getSettings();
+  const body = `
+    <p>Dear ${esc(v.guest?.name || "Guest")},</p>
+    <p>Your stay is confirmed. The booking confirmation voucher is attached — please carry it with you.</p>
+    <table style="width:100%;border-collapse:collapse;margin:18px 0;color:#f4efe2;font-size:14px;">
+      <tr><td style="padding:8px 0;color:#7d9084;">Voucher no.</td><td style="text-align:right;font-weight:600;">${esc(v.voucherNo)}</td></tr>
+      <tr><td style="padding:8px 0;color:#7d9084;">Booking ref</td><td style="text-align:right;">${esc(v.bookingRef)}</td></tr>
+      <tr><td style="padding:8px 0;color:#7d9084;">Room</td><td style="text-align:right;">${esc(v.stay.roomName || v.stay.roomType)}</td></tr>
+      <tr><td style="padding:8px 0;color:#7d9084;">Check-in</td><td style="text-align:right;">${fmt(new Date(v.stay.checkIn))} from ${esc(v.stay.checkInTime)}</td></tr>
+      <tr><td style="padding:8px 0;color:#7d9084;">Check-out</td><td style="text-align:right;">${fmt(new Date(v.stay.checkOut))} by ${esc(v.stay.checkOutTime)}</td></tr>
+      <tr><td style="padding:8px 0;color:#7d9084;">Total</td><td style="text-align:right;font-weight:600;">${inr(v.tariff.totalAmount)}</td></tr>
+      ${v.tariff.balanceDue > 0.5 ? `<tr><td style="padding:8px 0;color:#7d9084;">Balance at check-in</td><td style="text-align:right;font-weight:600;">${inr(v.tariff.balanceDue)}</td></tr>` : ""}
+    </table>
+    <p>We look forward to welcoming you. For anything at all, call <b>${esc(s.phone)}</b>.</p>`;
+  return sendMail(to, `Booking voucher ${v.voucherNo} · ${v.bookingRef}`, shell("Your booking voucher", body, s.resortName), s.email, [{ filename, content: pdf }]);
 }

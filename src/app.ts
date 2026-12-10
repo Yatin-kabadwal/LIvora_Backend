@@ -16,6 +16,7 @@ import { settingsRouter, menuRouter, reviewRouter, promoRouter } from "./routes/
 import { housekeepingRouter, roomServiceRouter, foodRouter, expenseRouter } from "./routes/operations";
 import { userRouter, uploadRouter, auditRouter } from "./routes/people";
 import analyticsRoutes from "./routes/analytics";
+import { billItemRouter, invoiceRouter, voucherRouter } from "./routes/billing";
 
 export const app = express();
 export const httpServer = createServer(app);
@@ -62,6 +63,9 @@ app.use("/api/expenses", expenseRouter);
 app.use("/api/users", userRouter);
 app.use("/api/uploads", uploadRouter);
 app.use("/api/audit", auditRouter);
+app.use("/api/bill-items", billItemRouter);
+app.use("/api/invoices", invoiceRouter);
+app.use("/api/vouchers", voucherRouter);
 app.use("/api/analytics", analyticsRoutes);
 
 app.use((_req, res) => res.status(404).json({ message: "Route not found" }));

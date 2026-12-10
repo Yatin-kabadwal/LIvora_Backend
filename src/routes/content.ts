@@ -14,7 +14,11 @@ export const settingsRouter = Router();
 
 settingsRouter.get("/public", asyncHandler(async (_req, res) => {
   const s = await getSettings();
-  res.json({ ...s.toObject(), gstNumber: undefined, assetBaseUrl: primaryGuestUrl });
+  const pub = s.toObject() as any;
+  // Never leak GSTIN, PAN or bank details to the public website.
+  delete pub.billing;
+  delete pub.gstNumber;
+  res.json({ ...pub, assetBaseUrl: primaryGuestUrl });
 }));
 
 settingsRouter.get("/", authenticate, isStaff, asyncHandler(async (_req, res) => res.json(await getSettings())));
@@ -36,12 +40,48 @@ email: z.string().email(),
     mealPlans: z.array(z.object({ code: z.enum(["ep", "cp", "map", "ap"]), label: z.string(), adultPrice: z.coerce.number().min(0), childPrice: z.coerce.number().min(0), description: z.string() })),
     social: z.object({ instagram: z.string(), facebook: z.string(), youtube: z.string() }),
     bookingsOpen: z.boolean(), announcement: z.string(),
+    billing: z.object({
+      legalName: z.string().max(160),
+      panNumber: z.string().trim().toUpperCase().max(10),
+      stateName: z.string().max(60),
+      stateCode: z.string().trim().max(2),
+      logoUrl: z.string().max(500),
+      signatureUrl: z.string().max(500),
+      signatoryName: z.string().max(120),
+      invoicePrefix: z.string().trim().toUpperCase().max(10),
+      proformaPrefix: z.string().trim().toUpperCase().max(10),
+      creditNotePrefix: z.string().trim().toUpperCase().max(10),
+      voucherPrefix: z.string().trim().toUpperCase().max(10),
+      bankName: z.string().max(120),
+      bankAccountName: z.string().max(160),
+      bankAccountNumber: z.string().max(40),
+      bankIfsc: z.string().trim().toUpperCase().max(15),
+      bankBranch: z.string().max(120),
+      upiId: z.string().max(80),
+      defaultTaxRate: z.coerce.number().min(0).max(40),
+      defaultTaxMode: z.enum(["inclusive", "exclusive"]),
+      serviceChargeRate: z.coerce.number().min(0).max(25),
+      serviceChargeTaxRate: z.coerce.number().min(0).max(40),
+      roundOff: z.boolean(),
+      showHsn: z.boolean(),
+      showBankDetails: z.boolean(),
+      declaration: z.string().max(600),
+      invoiceNotes: z.string().max(600),
+      invoiceTerms: z.array(z.string().max(300)).max(20),
+      voucherTerms: z.array(z.string().max(300)).max(25),
+      voucherInclusions: z.array(z.string().max(160)).max(25),
+      voucherExclusions: z.array(z.string().max(160)).max(25),
+    }).partial(),
   }).partial()),
   asyncHandler(async (req: AuthRequest, res) => {
     await getSettings();
-    const s = await Settings.findOneAndUpdate({ key: "main" }, req.body, { new: true });
+    // Flatten `billing` to dot-paths so sending one field never wipes the rest.
+    const { billing, ...rest } = req.body as Record<string, unknown> & { billing?: Record<string, unknown> };
+    const $set: Record<string, unknown> = { ...rest };
+    if (billing) for (const [k, v] of Object.entries(billing)) $set[`billing.${k}`] = v;
+    const s = await Settings.findOneAndUpdate({ key: "main" }, { $set }, { new: true });
     clearSettingsCache();
-    audit(req, "settings.update", "settings", undefined, Object.keys(req.body));
+    audit(req, "settings.update", "settings", undefined, Object.keys($set));
     res.json(s);
   })
 );
