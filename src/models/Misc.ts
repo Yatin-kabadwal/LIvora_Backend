@@ -218,6 +218,8 @@ export interface IBillingSettings {
   voucherTerms: string[];
   voucherInclusions: string[];
   voucherExclusions: string[];
+  /** Set once the starter terms have been filled in, so clearing them sticks. */
+  initialised: boolean;
 }
 
 const billingSettingsSchema = new Schema<IBillingSettings>({
@@ -251,6 +253,7 @@ const billingSettingsSchema = new Schema<IBillingSettings>({
   voucherTerms: { type: [String], default: [] },
   voucherInclusions: { type: [String], default: [] },
   voucherExclusions: { type: [String], default: [] },
+  initialised: { type: Boolean, default: false },
 }, { _id: false });
 const settingsSchema = new Schema<ISettings>({
   key: { type: String, default: "main", unique: true },

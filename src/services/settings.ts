@@ -66,6 +66,7 @@ whatsapp: "919758200231",
     ],
     voucherInclusions: ["Accommodation as per the plan printed above", "All applicable taxes as shown", "Complimentary Wi-Fi", "Parking"],
     voucherExclusions: ["Safari permits, guide and vehicle charges", "Laundry, telephone and minibar", "Any meal or service not listed under inclusions"],
+    initialised: true,
   },
 };
 
@@ -75,8 +76,28 @@ export async function getSettings(): Promise<ISettings> {
   if (cache && Date.now() - cache.at < 30_000) return cache.doc;
   let doc = await Settings.findOne({ key: "main" });
   if (!doc) doc = await Settings.create(DEFAULT_SETTINGS);
+  else await backfillBilling(doc);
   cache = { at: Date.now(), doc };
   return doc;
+}
+
+/**
+ * A resort that was running before the billing module existed has a settings
+ * document with no billing block. Fill in the starter terms and declaration
+ * once, then set `initialised` so anything the user later clears stays cleared.
+ */
+async function backfillBilling(doc: ISettings) {
+  if (doc.billing?.initialised) return;
+  const d = DEFAULT_SETTINGS.billing;
+  if (!doc.billing) doc.set("billing", { ...d });
+  const b = doc.billing;
+  if (!b.legalName) b.legalName = doc.resortName || d.legalName;
+  if (!b.declaration) b.declaration = d.declaration;
+  (["invoiceTerms", "voucherTerms", "voucherInclusions", "voucherExclusions"] as const).forEach((k) => {
+    if (!b[k]?.length) b[k] = [...d[k]];
+  });
+  b.initialised = true;
+  await doc.save().catch(() => undefined);
 }
 
 export function clearSettingsCache() {

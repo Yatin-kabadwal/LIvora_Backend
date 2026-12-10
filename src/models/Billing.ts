@@ -49,7 +49,6 @@ const billItemSchema = new Schema<IBillItem>(
   { timestamps: true }
 );
 billItemSchema.index({ isActive: 1, category: 1, sortOrder: 1, name: 1 });
-billItemSchema.index({ name: "text", code: "text", category: "text" });
 billItemSchema.index({ code: 1 }, { unique: true, sparse: true, partialFilterExpression: { code: { $type: "string" } } });
 export const BillItem = mongoose.model<IBillItem>("BillItem", billItemSchema);
 

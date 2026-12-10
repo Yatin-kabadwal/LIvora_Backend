@@ -71,6 +71,7 @@ email: z.string().email(),
       voucherTerms: z.array(z.string().max(300)).max(25),
       voucherInclusions: z.array(z.string().max(160)).max(25),
       voucherExclusions: z.array(z.string().max(160)).max(25),
+      initialised: z.boolean(),
     }).partial(),
   }).partial()),
   asyncHandler(async (req: AuthRequest, res) => {
